@@ -18,6 +18,34 @@ jobs:
           cache: maven
       - run: ./mvnw -B verify
 
+  # The image of each verified commit on main, for systems that run this service as a black box: Payment Correctness
+  # Kit (codeaiforge/payment-correctness-kit) pins it by digest as its reference target. Tagged with the commit SHA,
+  # and main for the latest. The Docker actions are pinned to commit SHAs because this job can write packages.
+  image:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          push: true
+          tags: |
+            ghcr.io/codeaiforge/java-payment-service:${{ github.sha }}
+            ghcr.io/codeaiforge/java-payment-service:main
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
   # The Kubernetes manifests render and match the API's schemas (docs/episodes/bonus-13). kubectl is on the runner.
   manifests:
     runs-on: ubuntu-latest
